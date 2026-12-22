@@ -28,6 +28,8 @@ namespace VPM
             {
                 base.OnClosed(e);
 
+                try { _pluginHost.ShutdownAll(); } catch { }
+
                 // Save package metadata cache on exit
                 _packageManager?.SaveBinaryCache();
 
@@ -59,6 +61,7 @@ namespace VPM
         
         // Service managers
         private readonly PackageManager _packageManager;
+        private readonly VPM.Plugins.VpmPluginHost _pluginHost = new();
         private readonly ImageManager _imageManager;
         private FilterManager _filterManager;
         private readonly ReactiveFilterManager _reactiveFilterManager;
@@ -236,6 +239,7 @@ namespace VPM
 
             // Set up window event handlers
             this.Loaded += OnWindowLoaded;
+            this.Loaded += OnPluginsWindowLoaded;
             this.Closing += OnWindowClosing;
             this.SizeChanged += OnWindowSizeChanged;
             this.LocationChanged += OnWindowLocationChanged;
@@ -309,6 +313,34 @@ namespace VPM
             catch (Exception)
             {
                 // Error setting up event handlers
+            }
+        }
+
+        private void OnPluginsWindowLoaded(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var ctx = new VPM.Plugins.VpmPluginContext(
+                    getVamRoot: () => _settingsManager?.Settings?.SelectedFolder ?? _selectedFolder ?? string.Empty,
+                    packages: _packageManager,
+                    getScanControl: () => { EnsureScanControl(); return _scanControl; },
+                    dispatchToUi: action =>
+                    {
+                        if (action == null) return;
+                        if (Dispatcher.CheckAccess()) action();
+                        else Dispatcher.Invoke(action);
+                    },
+                    refreshGrid: () =>
+                    {
+                        RefreshVpbDataAndLists();
+                        RefreshScanStatusChrome();
+                        PackagesView?.Refresh();
+                    });
+                _pluginHost.LoadAndStartAll(ctx);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[VpmPluginHost] Init error: {ex.Message}");
             }
         }
 
