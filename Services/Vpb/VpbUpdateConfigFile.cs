@@ -28,6 +28,7 @@ namespace VPM.Services.Vpb
         public int PinnedSchema { get; private set; }
 
         public bool AutoCheck { get; set; }
+        public bool SkipUpdateCheck { get; set; }
         public string LastCheckUtc { get; set; } = "";
         public string LastStagedVersion { get; set; } = "";
 
@@ -65,6 +66,7 @@ namespace VPM.Services.Vpb
                 return config;
 
             config.AutoCheck = GetBool(raw, "autoCheck");
+            config.SkipUpdateCheck = GetBool(raw, "skipUpdateCheck");
             config.LastCheckUtc = GetString(raw, "lastCheckUtc");
             config.LastStagedVersion = GetString(raw, "lastStagedVersion");
             config.Pinned = GetBool(raw, "pinned");
@@ -120,6 +122,8 @@ namespace VPM.Services.Vpb
             node["branch"] = EffectiveRef;
             node["channel"] = string.IsNullOrWhiteSpace(Channel) ? DefaultBranch : Channel;
             node["autoCheck"] = AutoCheck;
+            if (SkipUpdateCheck || node.ContainsKey("skipUpdateCheck"))
+                node["skipUpdateCheck"] = SkipUpdateCheck;
             node["lastCheckUtc"] = LastCheckUtc ?? "";
             node["lastStagedVersion"] = LastStagedVersion ?? "";
             node["pinned"] = Pinned;

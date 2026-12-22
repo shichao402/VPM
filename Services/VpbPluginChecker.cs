@@ -14,6 +14,7 @@ namespace VPM.Services
         public bool IsInstalled { get; set; }
         public bool IsUpdateAvailable { get; set; }
         public string LocalVersion { get; set; }
+        public string RemoteVersion { get; set; }
         public string RemoteSha { get; set; }
         public string LocalSha { get; set; }
         public string DownloadUrl { get; set; }
@@ -71,11 +72,15 @@ namespace VPM.Services
                 result.IsInstalled = false;
             }
 
+            if (config.SkipUpdateCheck)
+                return result;
+
             try
             {
                 var manifest = await VpbPatchManifest.TryFetchAsync(_httpClient, effectiveRef).ConfigureAwait(false);
                 if (manifest != null)
                 {
+                    result.RemoteVersion = manifest.Version;
                     foreach (var file in manifest.Files)
                     {
                         if (!file.IsDirectory
@@ -110,10 +115,41 @@ namespace VPM.Services
             if (!string.IsNullOrEmpty(result.RemoteSha) && result.IsInstalled)
             {
                 if (!string.Equals(result.LocalSha, result.RemoteSha, StringComparison.OrdinalIgnoreCase))
-                    result.IsUpdateAvailable = true;
+                {
+                    if (config.Pinned || !IsLocalVersionAtLeastRemote(result.LocalVersion, result.RemoteVersion))
+                        result.IsUpdateAvailable = true;
+                }
             }
 
             return result;
+        }
+
+        private static bool IsLocalVersionAtLeastRemote(string localVersion, string remoteVersion)
+        {
+            if (!TryParseCleanVersion(localVersion, out var local)
+                || !TryParseCleanVersion(remoteVersion, out var remote))
+            {
+                return false;
+            }
+
+            return local >= remote;
+        }
+
+        private static bool TryParseCleanVersion(string raw, out Version version)
+        {
+            version = null;
+            if (string.IsNullOrWhiteSpace(raw))
+                return false;
+
+            var s = raw.Trim();
+            if (s.StartsWith("v", StringComparison.OrdinalIgnoreCase))
+                s = s.Substring(1);
+
+            var dash = s.IndexOfAny(new[] { '-', '+' });
+            if (dash >= 0)
+                s = s.Substring(0, dash);
+
+            return Version.TryParse(s.Trim(), out version);
         }
 
         private static string ComputeGitBlobSha1Hex(string filePath)
